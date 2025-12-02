@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Generador de Preguntas Estilo Profe</title>
+
+  <style>
+    body { max-width: 900px; margin: auto; font-family: Arial; padding: 20px; }
+    textarea { width: 100%; height: 200px; margin-top: 10px; }
+    button { padding: 8px 15px; margin: 10px 5px; cursor: pointer; }
+    .question { border: 1px solid #ddd; padding: 10px; margin-top: 20px; border-radius: 5px; }
+    .correct { color: green; font-weight: bold; }
+    .incorrect { color: red; font-weight: bold; }
+  </style>
+</head>
+
+<body>
+
+<h1>Generador de Preguntas (Estilo Profe)</h1>
+
+<h3>1. Cargar texto del resumen o prueba anterior</h3>
+<textarea id="content" placeholder="Pegá aquí tu resumen o prueba..."></textarea>
+
+<h3>O cargar archivo PDF/Word</h3>
+<input type="file" id="fileInput" />
+
+<hr>
+
+<h3>2. Elegir estilo del profesor/materia</h3>
+<select id="profesor">
+  <option>General</option>
+  <option>Historia</option>
+  <option>Geografía</option>
+  <option>Lengua</option>
+  <option>Psicología</option>
+  <option>Filosofía</option>
+  <option>Física</option>
+</select>
+
+<h3>3. Cantidad de preguntas</h3>
+<select id="cantidad">
+  <option value="5">5</option>
+  <option value="10" selected>10</option>
+  <option value="15">15</option>
+</select>
+
+<button id="generateBtn">Generar Preguntas</button>
+<button id="checkBtn">Corregir</button>
+
+<hr>
+
+<div id="questionsContainer"></div>
+
+<script>
+
+let generatedQuestions = [];
+
+document.getElementById("fileInput").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch("/upload-file", {
+    method: "POST",
+    body: formData,
+  });
+
+  const data = await res.json();
+  document.getElementById("content").value = data.content || "";
+});
+
+document.getElementById("generateBtn").onclick = async () => {
+  const text = document.getElementById("content").value.trim();
+  const profesor = document.getElementById("profesor").value;
+  const cantidad = document.getElementById("cantidad").value;
+
+  if (!text) {
+    alert("Pegá o subí un archivo primero.");
+    return;
+  }
+
+  const res = await fetch("/generate-questions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      content: text,
+      profesor: profesor,
+      cantidad: cantidad
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!data.questions) {
+    alert("Error generando preguntas.");
+    return;
+  }
+
+  generatedQuestions = data.questions;
+  renderQuestions();
+};
+
+function renderQuestions() {
+  const container = document.getElementById("questionsContainer");
+  container.innerHTML = "";
+
+  generatedQuestions.forEach((q, idx) => {
+    const div = document.createElement("div");
+    div.className = "question";
+
+    div.innerHTML = `
+      <b>${idx + 1}. ${q.question}</b><br><br>
+      ${q.options
+        .map(
+          (opt, i) =>
+            `<label><input type="radio" name="q${idx}" value="${i}"> ${opt}</label><br>`
+        )
+        .join("")}
+      <p class="result" id="res${idx}"></p>
+    `;
+
+    container.appendChild(div);
+  });
+}
+
+document.getElementById("checkBtn").onclick = () => {
+  generatedQuestions.forEach((q, idx) => {
+    const radios = document.querySelectorAll(`input[name="q${idx}"]`);
+    let selected = null;
+
+    radios.forEach((r) => { if (r.checked) selected = parseInt(r.value); });
+
+    const result = document.getElementById("res" + idx);
+
+    if (selected === q.correct_index) {
+      result.innerHTML = `<span class="correct">✔ Correcto</span> — ${q.explanation}`;
+    } else {
+      result.innerHTML = `<span class="incorrect">✘ Incorrecto</span> — Respuesta correcta: ${q.options[q.correct_index]}<br>${q.explanation}`;
+    }
+  });
+};
+
+</script>
+</body>
+</html>
